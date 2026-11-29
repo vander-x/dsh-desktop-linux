@@ -25,10 +25,14 @@ curl -fsSL https://raw.githubusercontent.com/vander-x/dsh-desktop-linux/master/i
 
 # Or manually, from https://github.com/vander-x/dsh-desktop-linux/releases/latest
 chmod +x deepseek-harness-*-x86_64-unsigned.AppImage
-./deepseek-harness-*-x86_64-unsigned.AppImage --no-sandbox
+./deepseek-harness-*-x86_64-unsigned.AppImage
 ```
 
-Then open **DeepSeek Harness** from the application menu, or run `dsh-desktop`.
+Add `--no-sandbox` only if your kernel disables unprivileged user namespaces (see
+[Known limitations](#known-limitations)).
+
+Then open **DeepSeek Harness** from the application menu, or run `dsh-desktop`. A `dsh://open` link
+(for example from a browser) starts the app, or raises the running window.
 
 First launch asks you to **sign in** to a DeepSeek account or paste an API key; that credential is what the agent uses. Without it the runtime stops with `MISSING_CREDENTIAL`, by design.
 
@@ -61,7 +65,7 @@ Does not work on glibc < 2.28 (CentOS 7, Ubuntu 16.04), headless servers, or ARM
         └──────────────┬───────────────┘
                        ▼
         ┌──────────────────────────────┐
-        │ git apply patches/           │  22 files, Linux platform support
+        │ git apply patches/           │  23 files, Linux platform support
         │   linux-x64.patch            │
         └──────────────┬───────────────┘
                        ▼
@@ -95,14 +99,14 @@ scripts/verify-appimage.sh dist/*.AppImage
 ```
 .
 ├── .github/workflows/build.yml   daily check + manual dispatch, builds and publishes the release
-├── patches/linux-x64.patch       22-file patch against the upstream tag (the entire port)
+├── patches/linux-x64.patch       23-file patch against the upstream tag (the entire port)
 ├── scripts/build.sh              clone → patch → install → package → dist/
 ├── scripts/verify-appimage.sh    headless verification of a produced AppImage
 ├── install.sh                    downloads the latest release, installs launcher + desktop entry
 └── README.md
 ```
 
-Nothing else is tracked. The 244 MB upstream checkout and the 358 MB AppImage live in `.build/` and
+Nothing else is tracked. The 244 MB upstream checkout and the 411 MB AppImage live in `.build/` and
 `dist/`, both git-ignored.
 
 ## What the patch changes
@@ -122,7 +126,7 @@ Every hunk is upstream code; the columns say what breaks without it.
 | `smoke-packaged-runtime.ts`, `tests/fixtures/pnpm-smoke.mjs` | run the packaged smoke on the real Node and accept it | the smoke asserted Electron-only `process.versions.electron` / `--expose-internals` |
 | `scripts/libreoffice-packages.mjs` | prefer the `linux-<arch>-glibc` engine before falling back to WebAssembly | the selector built `linux-x64`, which never matches the published `linux-x64-glibc` package |
 
-Full diff: `patches/linux-x64.patch` (649 lines, 23 files).
+Full diff: `patches/linux-x64.patch` (669 lines, 23 files).
 
 ## Audit it yourself
 
@@ -132,7 +136,7 @@ git clone --depth 1 --branch dsh-v0.2.2-rc.5 https://github.com/deepseek-ai/deep
 git -C up apply --check patches/linux-x64.patch     # silent = clean
 
 # 2. The patch touches only platform plumbing, never product logic
-grep '^diff --git' patches/linux-x64.patch | wc -l   # 22
+grep '^diff --git' patches/linux-x64.patch | wc -l   # 23
 grep -E '^\+.*(eval|exec\(|child_process|https?://)' patches/linux-x64.patch | wc -l
 
 # 3. The artifact is a real AppImage with the expected runtime
@@ -161,7 +165,8 @@ The repository updates itself:
   has no release yet, rebuilds and publishes `v<version>`.
 - GitHub disables scheduled runs after 60 days without repository activity; re-enable under
   *Actions → build-appimage* or push any commit.
-- Manual rebuild: `gh workflow run build-appimage -R vander-x/dsh-desktop-linux`.
+- Manual rebuild: `gh workflow run build.yml -R vander-x/dsh-desktop-linux`; add `-f force=true` to
+  rebuild and republish a version that already has a release (the notes carry the new sha256).
 
 Your installed copy does not auto-update (there is no upstream Linux feed). Re-run `install.sh`, or
 download the new release.
@@ -180,8 +185,9 @@ download the new release.
   artifact carries.
 - **Electron-only extensions.** The Host runs on the bundled Node, so plugins that call Electron
   APIs from the Host process will not work.
-- **Login shell probe warning** (`desktop login shell: /usr/bin/bash failed`) appears on some
-  setups; the terminal feature still opens a shell.
+- **Login shell probe timeout.** The desktop reads your login-shell environment with a 10 s timeout;
+  under heavy machine load that read can time out and the terminal opens with the inherited
+  environment instead. It did not reproduce on an idle host (164 ms).
 
 ## FAQ
 
