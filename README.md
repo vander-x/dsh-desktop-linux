@@ -169,8 +169,10 @@ download the new release.
 ## Known limitations
 
 - **Unofficial and unsigned.** No Apple-style notarization, no DeepSeek signing key.
-- **`--no-sandbox`.** An AppImage cannot keep the SUID bit on `chrome-sandbox`, so the launcher
-  disables Chromium's sandbox. Run it from a trusted location.
+- **Chromium sandbox stays on.** Electron uses unprivileged user namespaces, so the AppImage runs
+  sandboxed even without a SUID `chrome-sandbox`. Verify with `Seccomp: 2` in
+  `/proc/<renderer>/status`. On systems where user namespaces are disabled, start it with
+  `--no-sandbox` explicitly.
 - **Office now runs natively.** Upstream pins `@deepseek-ai/libreoffice-kit` 0.2.3, which has no Linux
   prebuilt engine. `scripts/build.sh` upgrades that one dependency to 0.2.4 on Linux when the pinned
   release lacks it, so DOCX/XLSX/PPTX conversion uses LibreOfficeKit instead of WebAssembly. That is

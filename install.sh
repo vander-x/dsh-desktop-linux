@@ -15,11 +15,12 @@ curl -fsSL "$URL" -o "$DEST/dsh.AppImage.new"
 chmod +x "$DEST/dsh.AppImage.new"
 mv -f "$DEST/dsh.AppImage.new" "$DEST/dsh.AppImage"
 
-# An AppImage cannot keep the SUID bit on chrome-sandbox, so the launcher disables the sandbox.
+# Keep Chromium's sandbox: Electron uses unprivileged user namespaces here. Systems without
+# them cannot use the AppImage's non-SUID chrome-sandbox, so those users pass --no-sandbox explicitly.
 rm -f "$HOME/.local/bin/dsh-desktop"
 cat > "$HOME/.local/bin/dsh-desktop" <<EOF
 #!/usr/bin/env bash
-exec "$DEST/dsh.AppImage" --no-sandbox "\$@"
+exec "$DEST/dsh.AppImage" "\$@"
 EOF
 chmod +x "$HOME/.local/bin/dsh-desktop"
 

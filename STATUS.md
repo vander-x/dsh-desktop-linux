@@ -24,4 +24,6 @@ Ciclo completo fechado e verificado:
 
 - Auto-update oficial não existe no Linux: atualização = novo Release / `install.sh`.
 - `desktop login shell: /usr/bin/bash failed (timeout)` em alguns boots.
-- Patch com 22 arquivos; o upgrade do kit Office para 0.2.4 vive no `build.sh`, não no patch.
+- Patch com 23 arquivos; o upgrade do kit Office para 0.2.4 vive no `build.sh`, não no patch.
+- Sandbox do Chromium ativo sem flags: renderer com `Seccomp: 2` via user namespaces (verificado 28/11). `--no-sandbox` removido do launcher e do `install.sh`.
+- Clique esquerdo na bandeja depende do host (quickshell não trata `Activate`); usar o menu.
