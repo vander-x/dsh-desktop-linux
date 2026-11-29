@@ -32,8 +32,11 @@ Comment=DeepSeek Harness desktop (unofficial Linux build)
 Exec=$HOME/.local/bin/dsh-desktop %U
 Terminal=false
 Categories=Development;
+MimeType=x-scheme-handler/dsh;
 StartupWMClass=deepseek-ai-dsh-desktop
 EOF
+
+xdg-mime default dsh-desktop.desktop x-scheme-handler/dsh 2>/dev/null || true
 
 echo "installed: $DEST/dsh.AppImage ($(basename "$URL"))"
 

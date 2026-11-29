@@ -27,3 +27,5 @@ Ciclo completo fechado e verificado:
 - Patch com 23 arquivos; o upgrade do kit Office para 0.2.4 vive no `build.sh`, não no patch.
 - Sandbox do Chromium ativo sem flags: renderer com `Seccomp: 2` via user namespaces (verificado 28/11). `--no-sandbox` removido do launcher e do `install.sh`.
 - Clique esquerdo na bandeja funciona no quickshell (abre a janela, 28/11); em hosts que não enviam `Activate`, o menu de contexto continua sendo a via.
+- Deep link `dsh://` registrado via `MimeType=x-scheme-handler/dsh` no `.desktop` e tratado no `second-instance` (Linux recebe a URL por argv, não por `open-url`).
+- `build.sh` falha se o engine Office nativo pedido (0.2.4) não estiver no pacote — evita publicar 358 MB com WASM por engano.

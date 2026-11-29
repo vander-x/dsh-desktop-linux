@@ -38,13 +38,19 @@ CI=true pnpm install --frozen-lockfile
 
 # Native Office engine: upstream pins kit 0.2.3, the first release with Linux prebuilts is 0.2.4.
 # Only that known version is upgraded, so a newer upstream pin is never downgraded.
-KIT_VERSION=$(pnpm --filter @deepseek-ai/dsh-office-kit exec node -p "require('@deepseek-ai/libreoffice-kit/package.json').version" 2>/dev/null || true)
-if [[ $KIT_VERSION == "0.2.3" ]]; then
+KIT_PIN=$(node -p "require('./packages/document/office-kit/package.json').dependencies['@deepseek-ai/libreoffice-kit']" 2>/dev/null || true)
+if [[ $KIT_PIN == "0.2.3" ]]; then
   echo "office: kit 0.2.3 has no Linux engine, upgrading to 0.2.4"
   pnpm --filter @deepseek-ai/dsh-office-kit --filter @deepseek-ai/dsh-web-app add @deepseek-ai/libreoffice-kit@0.2.4
 fi
 
 pnpm --filter @deepseek-ai/dsh-desktop run package:linux:x64 -- --unsigned
+
+# Guard against silently shipping the WASM fallback when the native engine was requested.
+if [[ ${KIT_PIN:-} == "0.2.3" ]]; then
+  ENGINE="apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/linux-unpacked/resources/app.asar.unpacked/dsh/node_modules/@deepseek-ai/libreoffice-kit-linux-x64-glibc"
+  [[ -d $ENGINE ]] || { echo "office: native engine missing from the package after the 0.2.4 upgrade" >&2; exit 1; }
+fi
 
 cp apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage "$ROOT/dist/"
 # The Office upgrade above mutates the workspace manifests; leave the checkout ready for update-patch.sh.

@@ -558,7 +558,7 @@ index 6c3c12c8..fe2b7719 100644
 +const smokeNode = linux ? join(resources, 'runtime', 'bin', 'node') : executable
 +await smokePreparedRuntime(join(resources, linux ? 'app.asar.unpacked' : 'app.asar', 'dsh'), smokeNode, join(resources, 'runtime'), descriptor)
 diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
-index 8f9cd823..9617b664 100644
+index 8f9cd823..76183a31 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
 @@ -207,13 +207,19 @@ interface RuntimeResources {
@@ -598,6 +598,26 @@ index 8f9cd823..9617b664 100644
      try {
        tray = new DesktopTray({ iconPath: trayIconPath, locale: currentDesktopLocale,
          open: () => { focusPrimaryWindow() }, quit: () => { app.quit() } })
+@@ -1486,9 +1495,18 @@ async function main(): Promise<void> {
+   }
+ 
+   if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
++  const openDesktopUrl = (url: string): void => {
++    if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
++  }
++  // macOS delivers protocol URLs through open-url; Linux and Windows pass them as argv to the second instance.
+   app.on('open-url', (event, url) => {
+     event.preventDefault()
+-    if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
++    openDesktopUrl(url)
++  })
++  app.on('second-instance', (_event, argv) => {
++    const url = argv.find(argument => argument.startsWith('dsh://'))
++    if (url !== undefined) openDesktopUrl(url)
++    focusPrimaryWindow()
+   })
+ 
+   app.on('activate', (_event, hasVisibleWindows) => {
 diff --git a/apps/desktop/tests/fixtures/pnpm-smoke.mjs b/apps/desktop/tests/fixtures/pnpm-smoke.mjs
 index 5d16769a..1522b425 100644
 --- a/apps/desktop/tests/fixtures/pnpm-smoke.mjs
