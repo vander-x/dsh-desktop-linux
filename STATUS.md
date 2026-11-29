@@ -26,4 +26,4 @@ Ciclo completo fechado e verificado:
 - `desktop login shell: /usr/bin/bash failed (timeout)` em alguns boots.
 - Patch com 23 arquivos; o upgrade do kit Office para 0.2.4 vive no `build.sh`, não no patch.
 - Sandbox do Chromium ativo sem flags: renderer com `Seccomp: 2` via user namespaces (verificado 28/11). `--no-sandbox` removido do launcher e do `install.sh`.
-- Clique esquerdo na bandeja depende do host (quickshell não trata `Activate`); usar o menu.
+- Clique esquerdo na bandeja funciona no quickshell (abre a janela, 28/11); em hosts que não enviam `Activate`, o menu de contexto continua sendo a via.
