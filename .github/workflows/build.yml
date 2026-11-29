@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild and republish even if this version already has a release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,7 +41,7 @@ jobs:
         run: |
           version=$(npm view @deepseek-ai/dsh@latest version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if [ "${{ inputs.force }}" != "true" ] && gh release view "v$version" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "skip=1" >> "$GITHUB_OUTPUT"
           else
             echo "skip=0" >> "$GITHUB_OUTPUT"
@@ -95,8 +100,13 @@ jobs:
               printf '%s\n' "$body"
             fi
           } > notes.md
-          gh release create "$tag" dist/*.AppImage \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "DeepSeek Harness ${{ steps.version.outputs.version }} (Linux)" \
-            --notes-file notes.md \
-            || gh release upload "$tag" dist/*.AppImage --clobber --repo "$GITHUB_REPOSITORY"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A forced rebuild replaces the asset and the notes, which carry the new sha256.
+            gh release upload "$tag" dist/*.AppImage --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" dist/*.AppImage \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "DeepSeek Harness ${{ steps.version.outputs.version }} (Linux)" \
+              --notes-file notes.md
+          fi
