@@ -52,7 +52,9 @@ echo "installed: $DEST/dsh.AppImage ($(basename "$URL")) sha256 verified"
 # The AppImage carries the 1024px product icon; without installing it the desktop entry shows a blank icon.
 ICON_TMP=$(mktemp -d)
 trap 'rm -rf "$ICON_TMP"' EXIT
-(cd "$ICON_TMP" && "$DEST/dsh.AppImage" --appimage-extract 'usr/share/icons/hicolor/1024x1024/apps/deepseek-harness.png' >/dev/null 2>&1 || true)
+if ! (cd "$ICON_TMP" && "$DEST/dsh.AppImage" --appimage-extract 'usr/share/icons/hicolor/1024x1024/apps/deepseek-harness.png' >/dev/null 2>&1); then
+  echo "icon: extraction failed" >&2
+fi
 if [[ -f $ICON_TMP/squashfs-root/usr/share/icons/hicolor/1024x1024/apps/deepseek-harness.png ]]; then
   install -Dm644 "$ICON_TMP/squashfs-root/usr/share/icons/hicolor/1024x1024/apps/deepseek-harness.png" \
     "$HOME/.local/share/icons/hicolor/1024x1024/apps/deepseek-harness.png"
