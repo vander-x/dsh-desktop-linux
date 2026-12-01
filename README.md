@@ -127,7 +127,7 @@ Every hunk is upstream code; the columns say what breaks without it.
 | `smoke-packaged-runtime.ts`, `tests/fixtures/pnpm-smoke.mjs` | run the packaged smoke on the real Node and accept it | the smoke asserted Electron-only `process.versions.electron` / `--expose-internals` |
 | `scripts/libreoffice-packages.mjs` | prefer the `linux-<arch>-glibc` engine before falling back to WebAssembly | the selector built `linux-x64`, which never matches the published `linux-x64-glibc` package |
 
-Full diff: `patches/linux-x64.patch` (669 lines, 23 files).
+Full diff: `patches/linux-x64.patch` (+163 −52 in 23 files; the rest is diff context).
 
 ## Audit it yourself
 

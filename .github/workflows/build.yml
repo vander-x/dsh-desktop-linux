@@ -31,23 +31,15 @@ jobs:
       - run: scripts/check-patch.sh
       - run: df -h /tmp
 
-  build:
+  # Resolves the release to build before the expensive job, so a known version skips everything.
+  version:
     needs: preflight
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      skip: ${{ steps.version.outputs.skip }}
-    env:
-      # The host typecheck needs more heap than the runner default, and gate parallelism drives peak memory.
-      NODE_OPTIONS: --max-old-space-size=6144
-      DSH_GATE_CONCURRENCY: '2'
+      version: ${{ steps.resolve.outputs.version }}
+      skip: ${{ steps.resolve.outputs.skip }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - id: version
+      - id: resolve
         run: |
           version=$(npm view @deepseek-ai/dsh@latest version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -59,37 +51,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - if: steps.version.outputs.skip == '0'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+  build:
+    needs: version
+    if: needs.version.outputs.skip == '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      # The host typecheck needs more heap than the runner default, and gate parallelism drives peak memory.
+      NODE_OPTIONS: --max-old-space-size=6144
+      DSH_GATE_CONCURRENCY: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/pnpm/store
-          key: pnpm-store-${{ steps.version.outputs.version }}
+          key: pnpm-store-${{ needs.version.outputs.version }}
           restore-keys: pnpm-store-
 
-      - if: steps.version.outputs.skip == '0'
-        run: |
+      - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libarchive-tools xvfb libfuse2
 
-      - if: steps.version.outputs.skip == '0'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.28.5
 
-      - if: steps.version.outputs.skip == '0'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
 
-      - if: steps.version.outputs.skip == '0'
-        run: scripts/build.sh "dsh-v${{ steps.version.outputs.version }}"
+      - run: scripts/build.sh "dsh-v${{ needs.version.outputs.version }}"
 
-      - if: steps.version.outputs.skip == '0'
-        run: |
+      - run: |
           xvfb-run -a scripts/verify-appimage.sh dist/*.AppImage
 
-      - if: steps.version.outputs.skip == '0'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: appimage
           path: dist/*.AppImage
@@ -97,8 +96,8 @@ jobs:
           retention-days: 7
 
   release:
-    needs: build
-    if: needs.build.outputs.skip == '0'
+    needs: [version, build]
+    if: needs.version.outputs.skip == '0'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -117,7 +116,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${{ needs.build.outputs.version }}"
+          version="${{ needs.version.outputs.version }}"
           tag="v$version"
           upstream="dsh-v$version"
           sha=$(sha256sum dist/*.AppImage | cut -d' ' -f1)

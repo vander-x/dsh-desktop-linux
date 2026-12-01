@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate patches/linux-x64.patch from the working tree, including new files, and prove it applies cleanly.
+# Regenerate patches/linux-x64.patch from the working tree, including new files, and prove it is consistent.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,26 +10,16 @@ PATCH="$ROOT/patches/linux-x64.patch"
 
 # Intent-to-add makes new files part of the diff; without it a new module silently never reaches CI.
 git -C "$UPSTREAM" add -N .
-git -C "$UPSTREAM" -c diff.mnemonicPrefix=false diff > "$PATCH"
+git -C "$UPSTREAM" -c diff.mnemonicPrefix=false diff > "$PATCH.tmp"
+trap 'rm -f "$PATCH.tmp"' EXIT
 
-files=$(grep -c '^diff --git' "$PATCH")
-lines=$(wc -l < "$PATCH")
-echo "patch: $files files, $lines lines"
-
-# A build mutates the workspace manifests when it upgrades the Office kit; that diff must never ship.
-if grep -qE '^diff --git a/(pnpm-lock\.yaml|pnpm-workspace\.yaml)' "$PATCH" ||
-   grep -q '"@deepseek-ai/libreoffice-kit": "0\.2\.4"' "$PATCH"; then
-  echo "patch: refusing dependency/lockfile hunks — revert them in .build/upstream first" >&2
+# The shared preflight owns the guard list and reverse-applies the result to the checkout, which
+# proves the tree and the patch describe the same change.
+if ! "$ROOT/scripts/check-patch.sh" "$PATCH.tmp" >/dev/null; then
+  echo "patch: preflight rejected the regenerated patch" >&2
   exit 1
 fi
 
-# A patch that does not apply to the tag is worthless; check against the pristine tree.
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-git -C "$UPSTREAM" worktree add --detach "$tmp/tree" HEAD >/dev/null 2>&1
-if git -C "$tmp/tree" apply --check "$PATCH"; then
-  echo "check: applies to $(git -C "$UPSTREAM" describe --tags --exact-match HEAD 2>/dev/null || echo HEAD)"
-else
-  echo "check: FAILED to apply" >&2
-  exit 1
-fi
+mv "$PATCH.tmp" "$PATCH"
+echo "patch: $(grep -c '^diff --git' "$PATCH") files, $(wc -l < "$PATCH") lines"
+echo "check: consistent with the checkout"

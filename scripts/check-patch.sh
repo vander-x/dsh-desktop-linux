@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-PATCH="$ROOT/patches/linux-x64.patch"
+PATCH=${1:-$ROOT/patches/linux-x64.patch}
 fail=0
 check() {
   local name=$1; shift
