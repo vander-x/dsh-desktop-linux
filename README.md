@@ -13,6 +13,7 @@ DeepSeek ships desktop installers for macOS and Windows only. The upstream repos
 - **Reproducible** — pinned upstream tag, patch applied on a clean checkout, build in public CI.
 - **Auditable** — every claim in this README has the command that proves it.
 - **Verified before publishing** — no release is produced from a developer machine; CI runs the packaged smoke and the AppImage check first.
+- **Verifiable** — `install.sh` refuses an asset whose sha256 does not match the release, and CI attaches a build-provenance attestation. The build job runs with a read-only token; only the release job can write.
 - **Self-updating repository** — a daily workflow checks `@deepseek-ai/dsh@latest` and publishes a new release when upstream moves.
 
 ---
@@ -152,6 +153,12 @@ scripts/verify-appimage.sh dist/*.AppImage
 # 5. The agent stack initializes and stops only for credentials
 resources/runtime/cli/bin/dsh --profile headless "hello"
 # → dsh: MISSING_CREDENTIAL: llm-deepseek: no API key for provider route "deepseek-official"
+
+# 6. The published asset matches the hash the installer checks, and CI can prove it built it
+gh release view --repo vander-x/dsh-desktop-linux --json assets \
+  --jq '.assets[] | "\(.digest) \(.name)"'
+gh attestation verify deepseek-harness-*-x86_64-unsigned.AppImage \
+  --repo vander-x/dsh-desktop-linux
 ```
 
 The CI log of any release contains the same smoke output plus the Office round trip

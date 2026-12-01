@@ -10,8 +10,9 @@ on:
         type: boolean
         default: false
 
+# Read-only by default: only the release job gets a token that can write.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: appimage
@@ -21,7 +22,11 @@ jobs:
   preflight:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck
+      - run: shellcheck install.sh scripts/*.sh
       # Cheap gate: catches the patch classes that broke releases before any 7-minute build runs.
       - run: scripts/check-patch.sh
       - run: df -h /tmp
@@ -30,12 +35,17 @@ jobs:
     needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      skip: ${{ steps.version.outputs.skip }}
     env:
       # The host typecheck needs more heap than the runner default, and gate parallelism drives peak memory.
       NODE_OPTIONS: --max-old-space-size=6144
       DSH_GATE_CONCURRENCY: '2'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - id: version
         run: |
@@ -50,10 +60,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - if: steps.version.outputs.skip == '0'
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/share/pnpm/store
-          key: pnpm-store-${{ github.run_id }}
+          key: pnpm-store-${{ steps.version.outputs.version }}
           restore-keys: pnpm-store-
 
       - if: steps.version.outputs.skip == '0'
@@ -62,12 +72,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends libarchive-tools xvfb libfuse2
 
       - if: steps.version.outputs.skip == '0'
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 11.28.5
 
       - if: steps.version.outputs.skip == '0'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
 
@@ -79,20 +89,47 @@ jobs:
           xvfb-run -a scripts/verify-appimage.sh dist/*.AppImage
 
       - if: steps.version.outputs.skip == '0'
-        env:
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: appimage
+          path: dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    if: needs.build.outputs.skip == '0'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: appimage
+          path: dist
+
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: dist/*.AppImage
+
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v${{ steps.version.outputs.version }}"
-          upstream="dsh-v${{ steps.version.outputs.version }}"
+          version="${{ needs.build.outputs.version }}"
+          tag="v$version"
+          upstream="dsh-v$version"
           sha=$(sha256sum dist/*.AppImage | cut -d' ' -f1)
           # Upstream publishes a real changelog per tag; reuse it instead of a fixed string.
           body=$(gh api "repos/deepseek-ai/deepseek-harness/releases/tags/$upstream" --jq .body 2>/dev/null || true)
           {
-            echo "Unofficial Linux AppImage for DeepSeek Harness ${{ steps.version.outputs.version }}, built from upstream tag \`$upstream\` with [\`patches/linux-x64.patch\`](../blob/master/patches/linux-x64.patch)."
+            echo "Unofficial Linux AppImage for DeepSeek Harness $version, built from upstream tag \`$upstream\` with [\`patches/linux-x64.patch\`](../blob/master/patches/linux-x64.patch)."
             echo
             echo "- **sha256**: \`$sha\`"
             echo "- **requires**: x86_64, glibc >= 2.28, GTK3/NSS/ALSA, FUSE 2 (or \`--appimage-extract-and-run\`)"
             echo "- **install**: \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/master/install.sh | bash\`"
+            echo "- **provenance**: attestation attached to this release asset"
             if [ -n "$body" ]; then
               echo
               echo "## Upstream changes"
@@ -107,6 +144,6 @@ jobs:
           else
             gh release create "$tag" dist/*.AppImage \
               --repo "$GITHUB_REPOSITORY" \
-              --title "DeepSeek Harness ${{ steps.version.outputs.version }} (Linux)" \
+              --title "DeepSeek Harness $version (Linux)" \
               --notes-file notes.md
           fi

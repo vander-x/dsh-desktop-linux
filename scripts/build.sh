@@ -14,6 +14,11 @@ fi
 mkdir -p "$ROOT/dist" "$ROOT/.build/tmp"
 # /tmp is a small tmpfs on many systems; keep build scratch on disk instead.
 export TMPDIR="$ROOT/.build/tmp"
+# Fail before the multi-minute clone when npm points at a tag the repository does not publish.
+git ls-remote --exit-code --tags "$UPSTREAM" "refs/tags/$VERSION" >/dev/null || {
+  echo "upstream tag $VERSION not found" >&2
+  exit 1
+}
 CURRENT=$(git -C "$ROOT/.build/upstream" describe --tags 2>/dev/null || true)
 if [[ $CURRENT != "$VERSION" ]]; then
   rm -rf "$ROOT/.build/upstream"
@@ -52,6 +57,7 @@ if [[ ${KIT_PIN:-} == "0.2.3" ]]; then
   [[ -d $ENGINE ]] || { echo "office: native engine missing from the package after the 0.2.4 upgrade" >&2; exit 1; }
 fi
 
+rm -f "$ROOT"/dist/*.AppImage
 cp apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage "$ROOT/dist/"
 # The Office upgrade above mutates the workspace manifests; leave the checkout ready for update-patch.sh.
 git checkout -- packages/bundle/web-app/package.json packages/document/office-kit/package.json pnpm-lock.yaml pnpm-workspace.yaml 2>/dev/null || true

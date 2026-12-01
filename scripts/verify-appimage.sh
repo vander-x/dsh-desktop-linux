@@ -23,17 +23,30 @@ else
   echo "office: WebAssembly fallback (no Linux engine at the pinned kit version)"
 fi
 
-# Boot the window briefly and fail on the startup errors this port had to fix.
+# Boot the window and stop as soon as the Host reports its loopback URL, so a slow cold start is
+# tolerated without paying the full timeout on every run.
 if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
-  set +e
-  timeout 25 "$APPDIR/deepseek-harness" --no-sandbox > "$WORK/boot.log" 2>&1
-  set -e
+  "$APPDIR/deepseek-harness" > "$WORK/boot.log" 2>&1 &
+  boot_pid=$!
+  for _ in $(seq 1 60); do
+    grep -q 'dsh web: http://127.0.0.1:' "$WORK/boot.log" && break
+    kill -0 "$boot_pid" 2>/dev/null || break
+    sleep 1
+  done
+  kill "$boot_pid" 2>/dev/null || true
+  wait "$boot_pid" 2>/dev/null || true
   if grep -qE 'desktop policy: unsupported platform|SIGSEGV|Cannot find module' "$WORK/boot.log"; then
     echo "boot: FAILED" >&2
-    tail -20 "$WORK/boot.log" >&2
+    tail -20 "$WORK/boot.log" | sed -E 's/token=[^ ]+/token=<redacted>/' >&2
     exit 1
   fi
-  echo "boot: window opened without fatal error"
+  # The Host prints this only after it is serving; a crash or a stuck readiness check never does.
+  if ! grep -q 'dsh web: http://127.0.0.1:' "$WORK/boot.log"; then
+    echo "boot: FAILED (Host never became ready)" >&2
+    tail -20 "$WORK/boot.log" | sed -E 's/token=[^ ]+/token=<redacted>/' >&2
+    exit 1
+  fi
+  echo "boot: window opened and Host is serving"
 else
   echo "boot: no display, skipped"
 fi
