@@ -23,10 +23,8 @@ else
   echo "office: WebAssembly fallback (no Linux engine at the pinned kit version)"
 fi
 
-# Boot the window and stop as soon as the Host reports its loopback URL, so a slow cold start is
-# tolerated without paying the full timeout on every run.
-if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
-  "$APPDIR/deepseek-harness" > "$WORK/boot.log" 2>&1 &
+boot() { # extra Electron flags, if the caller needs them
+  "$APPDIR/deepseek-harness" "$@" > "$WORK/boot.log" 2>&1 &
   boot_pid=$!
   for _ in $(seq 1 60); do
     grep -q 'dsh web: http://127.0.0.1:' "$WORK/boot.log" && break
@@ -35,6 +33,18 @@ if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
   done
   kill "$boot_pid" 2>/dev/null || true
   wait "$boot_pid" 2>/dev/null || true
+}
+
+# Boot the window and stop as soon as the Host reports its loopback URL, so a slow cold start is
+# tolerated without paying the full timeout on every run.
+if [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
+  boot
+  # CI containers and Ubuntu 24.04 hosts with restricted user namespaces have no usable sandbox.
+  if ! grep -q 'dsh web: http://127.0.0.1:' "$WORK/boot.log" &&
+    grep -qE 'setuid_sandbox_host|SUID sandbox|namespace sandbox' "$WORK/boot.log"; then
+    echo "boot: sandbox unavailable in this environment, retrying with --no-sandbox" >&2
+    boot --no-sandbox
+  fi
   if grep -qE 'desktop policy: unsupported platform|SIGSEGV|Cannot find module' "$WORK/boot.log"; then
     echo "boot: FAILED" >&2
     tail -20 "$WORK/boot.log" | sed -E 's/token=[^ ]+/token=<redacted>/' >&2
