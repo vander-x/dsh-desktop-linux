@@ -29,8 +29,8 @@ chmod +x deepseek-harness-*-x86_64-unsigned.AppImage
 ./deepseek-harness-*-x86_64-unsigned.AppImage
 ```
 
-Add `--no-sandbox` only if your kernel disables unprivileged user namespaces (see
-[Known limitations](#known-limitations)).
+If your kernel disables unprivileged user namespaces, upstream's `AppRun` disables Chromium's
+sandbox automatically; `--no-sandbox` also works (see [Known limitations](#known-limitations)).
 
 Then open **DeepSeek Harness** from the application menu, or run `dsh-desktop`. A `dsh://open` link
 (for example from a browser) starts the app, or raises the running window.
@@ -72,7 +72,7 @@ Does not work on glibc < 2.32 (Debian 11, Ubuntu 20.04), headless servers, or AR
                        ▼
         ┌──────────────────────────────┐
         │ pnpm install --frozen-lockfile│
-        │ pnpm package:linux:x64        │  upstream build → runtime → AppImage
+        │ package:linux:x64 --unsigned │  upstream build → runtime → AppImage
         └──────────────┬───────────────┘
                        ▼
         ┌──────────────────────────────┐
@@ -87,7 +87,8 @@ Does not work on glibc < 2.32 (Debian 11, Ubuntu 20.04), headless servers, or AR
               GitHub Release (v<version>)
 ```
 
-`scripts/build.sh` is the whole recipe and is the same command the workflow runs. Locally:
+`scripts/build.sh` is the packaging recipe the workflow runs; CI also installs the system
+dependencies, pnpm and Node beforehand. Locally:
 
 ```sh
 scripts/build.sh                 # builds whatever npm "latest" points to
