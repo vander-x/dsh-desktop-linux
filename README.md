@@ -21,7 +21,8 @@ Since `dsh-v0.3.0-rc.2`, the upstream repository carries its own Linux support â
 ## Quick start
 
 ```sh
-# One line: fetch, install the launcher and the desktop entry
+# One line: fetch, verify sha256, install the launcher and the desktop entry
+# (needs curl, jq and sha256sum)
 curl -fsSL https://raw.githubusercontent.com/vander-x/dsh-desktop-linux/master/install.sh | bash
 
 # Or manually, from https://github.com/vander-x/dsh-desktop-linux/releases/latest
@@ -47,7 +48,7 @@ Measured from the shipped binaries with `objdump -T` and `ldd`, not guessed:
 | libstdc++ | `GLIBCXX_3.4.29` (GCC 11+) | `deepseek-harness`, `sharp` and native modules |
 | Desktop stack | GTK3, NSS, ALSA, ATK, Cairo | `ldd deepseek-harness` |
 | Display | X11 or Wayland | Electron |
-| FUSE | `/dev/fuse` (or `--appimage-extract-and-run`) | static AppImage runtime; no `libfuse2` package needed |
+| FUSE | `/dev/fuse` (or `--appimage-extract-and-run`) | static AppImage runtime |
 | Architecture | x86_64 | only `linux-x64` is built |
 
 Works on Ubuntu 22.04+, Debian 12+, Fedora 35+, openSUSE Tumbleweed, Arch, Mint 21+.
@@ -87,8 +88,10 @@ Does not work on glibc < 2.32 (Debian 11, Ubuntu 20.04), headless servers, or AR
               GitHub Release (v<version>)
 ```
 
-`scripts/build.sh` is the packaging recipe the workflow runs; CI also installs the system
-dependencies, pnpm and Node beforehand. Locally:
+`scripts/build.sh` is the packaging recipe the workflow runs; CI also installs `xvfb`, pnpm and Node
+beforehand. A local build needs the Node and pnpm versions upstream pins (`engines` and
+`packageManager`), plus `shellcheck` for the preflight checks and `xvfb-run` for headless
+`verify-appimage.sh`. Locally:
 
 ```sh
 scripts/build.sh                 # builds whatever npm "latest" points to
