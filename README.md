@@ -7,9 +7,9 @@
 
 An **unofficial Linux build** of [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness) — DeepSeek's open-source agent harness — packaged as a single AppImage.
 
-DeepSeek ships desktop installers for macOS and Windows only. The upstream repository already contains everything Linux needs: an `electron-builder` `linux: AppImage` target, a Landlock sandbox build, and a WebAssembly fallback for the LibreOfficeKit office engine. This repository carries the small platform patch that closes the remaining gaps and a CI job that rebuilds the AppImage from every new upstream release.
+DeepSeek ships desktop installers for macOS and Windows only. Since `dsh-v0.3.0-rc.2` the upstream repository carries the Linux platform support itself: an `electron-builder` `linux: AppImage` target, the sharp/Electron workaround, and native LibreOfficeKit prebuilts. This repository carries the two desktop-integration fixes Linux still lacks and a CI job that rebuilds the AppImage from every new upstream release.
 
-- **Upstream code, no product changes** — 23 files patched, all listed and explained below.
+- **Upstream code, no product changes** — one file patched, explained below.
 - **Reproducible** — pinned upstream tag, patch applied on a clean checkout, build in public CI.
 - **Auditable** — every claim in this README has the command that proves it.
 - **Verified before publishing** — no release is produced from a developer machine; CI runs the packaged smoke and the AppImage check first.
@@ -43,22 +43,22 @@ Measured from the shipped binaries with `objdump -T` and `ldd`, not guessed:
 
 | Dependency | Needed | Where it comes from |
 | --- | --- | --- |
-| glibc | 2.28 | highest symbol version in `resources/runtime/bin/node` |
-| libstdc++ | `GLIBCXX_3.4.21` (GCC 5+) | `node`, `sharp` |
+| glibc | 2.32 | highest symbol version across `deepseek-harness` and unpacked native modules (`sherpa-onnx`) |
+| libstdc++ | `GLIBCXX_3.4.29` (GCC 11+) | `deepseek-harness`, `sharp` and native modules |
 | Desktop stack | GTK3, NSS, ALSA, ATK, Cairo | `ldd deepseek-harness` |
 | Display | X11 or Wayland | Electron |
 | FUSE | 2 (or `--appimage-extract-and-run`) | AppImage runtime |
 | Architecture | x86_64 | only `linux-x64` is built |
 
-Works on Ubuntu 20.04+, Debian 10+, Fedora 30+, openSUSE 15.2+, Arch, Mint 20+.
-Does not work on glibc < 2.28 (CentOS 7, Ubuntu 16.04), headless servers, or ARM.
+Works on Ubuntu 22.04+, Debian 12+, Fedora 35+, openSUSE Tumbleweed, Arch, Mint 21+.
+Does not work on glibc < 2.32 (Debian 11, Ubuntu 20.04), headless servers, or ARM.
 
 ## How the build works
 
 ```
         ┌──────────────────────────────┐
         │ npm view @deepseek-ai/dsh    │  resolves the release to build
-        │   @latest → 0.2.2-rc.5       │  (tag: dsh-v0.2.2-rc.5)
+        │   @latest → 0.3.0-rc.2       │  (tag: dsh-v0.3.0-rc.2)
         └──────────────┬───────────────┘
                        ▼
         ┌──────────────────────────────┐
@@ -66,7 +66,7 @@ Does not work on glibc < 2.28 (CentOS 7, Ubuntu 16.04), headless servers, or ARM
         └──────────────┬───────────────┘
                        ▼
         ┌──────────────────────────────┐
-        │ git apply patches/           │  23 files, Linux platform support
+        │ git apply patches/           │  1 file: tray icon + deep links
         │   linux-x64.patch            │
         └──────────────┬───────────────┘
                        ▼
@@ -77,7 +77,7 @@ Does not work on glibc < 2.28 (CentOS 7, Ubuntu 16.04), headless servers, or ARM
                        ▼
         ┌──────────────────────────────┐
         │ packaged smoke (runs the     │  node, sharp, pty, pnpm, Office,
-        │ real Host on real Node)      │  CLI plugin install/remove
+        │ real Host in Electron)       │  CLI plugin install/remove
         └──────────────┬───────────────┘
                        ▼
         ┌──────────────────────────────┐
@@ -91,7 +91,7 @@ Does not work on glibc < 2.28 (CentOS 7, Ubuntu 16.04), headless servers, or ARM
 
 ```sh
 scripts/build.sh                 # builds whatever npm "latest" points to
-scripts/build.sh dsh-v0.2.2-rc.5 # or an explicit upstream tag
+scripts/build.sh dsh-v0.3.0-rc.2 # or an explicit upstream tag
 scripts/verify-appimage.sh dist/*.AppImage
 ```
 
@@ -100,44 +100,35 @@ scripts/verify-appimage.sh dist/*.AppImage
 ```
 .
 ├── .github/workflows/build.yml   daily check + manual dispatch, builds and publishes the release
-├── patches/linux-x64.patch       23-file patch against the upstream tag (the entire port)
+├── patches/linux-x64.patch       one-file patch against the upstream tag (tray + deep links)
 ├── scripts/build.sh              clone → patch → install → package → dist/
 ├── scripts/verify-appimage.sh    headless verification of a produced AppImage
 ├── install.sh                    downloads the latest release, installs launcher + desktop entry
 └── README.md
 ```
 
-Nothing else is tracked. The 244 MB upstream checkout and the 411 MB AppImage live in `.build/` and
-`dist/`, both git-ignored.
+Nothing else is tracked. The upstream checkout with its build dependencies lives in `.build/`
+(several GB after a build); the 411 MB AppImage lives in `dist/`. Both are git-ignored.
 
 ## What the patch changes
 
-Every hunk is upstream code; the columns say what breaks without it.
+Upstream builds the AppImage itself; the patch only adds what a Linux desktop session expects beyond it.
 
-| Files | Change | Why it is needed |
+| File | Change | Why it is needed |
 | --- | --- | --- |
-| `package-target.ts`, `desktop-build-paths.mjs`, `desktop-toolchain-preflight.ts`, `desktop-upload-plan.ts`, `*.d.mts` | register a `linux-x64` target (`--linux`, Electron binary at `electron`) | upstream accepts only `mac-arm64`, `mac-x64`, `win-x64` |
-| `apps/desktop/package.json` | `package:linux:x64` script | entry point for the target above |
-| `electron-builder-config.mjs` | `executableName: deepseek-harness`; skip the update policy manifest on Linux; unpack `**/dsh/**` | electron-builder derived the invalid name `@deepseek-aidsh-desktop`; the policy service does not exist for Linux; Node cannot read inside ASAR |
-| `desktop-package-environment.mjs`, `desktop-auto-update-environment.mjs` | Linux is unsigned and has no update feed | release-only settings (`DSH_DESKTOP_MANDATORY_UPDATE_*`, COS buckets) are unavailable locally |
-| `prepare-runtime.ts` | download standalone Node 24.21.0 into `runtime/bin/node` | Electron's Linux binary leaks its own GLib into the process and crashes sharp/libvips ([electron#46323](https://github.com/electron/electron/issues/46323)) |
-| `apps/desktop/src/main.ts` | run the Host on `runtime/bin/node`; point it at `app.asar.unpacked/dsh` on Linux; route `dsh://` URLs from a second launch | same crash fix; real Node cannot read ASAR paths; Linux delivers protocol URLs as argv, not `open-url` |
-| `apps/desktop-host/src/runtime-layout.ts` (new), `cli.ts`, `index.ts` | resolve the runtime directory for dev, ASAR and unpacked layouts | `../runtime` resolved to `app.asar.unpacked/runtime` after the move |
-| `apps/desktop/cli/dsh` | Linux branch using the bundled Node | the launcher was hardcoded to `Contents/MacOS/DeepSeek Harness` |
-| `smoke-packaged-runtime.ts`, `tests/fixtures/pnpm-smoke.mjs` | run the packaged smoke on the real Node and accept it | the smoke asserted Electron-only `process.versions.electron` / `--expose-internals` |
-| `scripts/libreoffice-packages.mjs` | prefer the `linux-<arch>-glibc` engine before falling back to WebAssembly | the selector built `linux-x64`, which never matches the published `linux-x64-glibc` package |
+| `apps/desktop/src/main.ts` | show the tray icon on Linux using the shipped PNG; route `dsh://` URLs from a second launch | upstream only creates the tray on Windows and only reads protocol URLs from macOS `open-url`; Linux passes them as argv to `second-instance` |
 
-Full diff: `patches/linux-x64.patch` (+163 −52 in 23 files; the rest is diff context).
+Full diff: `patches/linux-x64.patch` (+15 −3 in one file; the rest is diff context). Everything else the earlier port needed — `linux-x64` target, `deepseek-harness` executable name, native Office engine, sharp/Electron isolation — is upstream since `dsh-v0.3.0-rc.2`.
 
 ## Audit it yourself
 
 ```sh
 # 1. The patch applies to a pristine upstream tag
-git clone --depth 1 --branch dsh-v0.2.2-rc.5 https://github.com/deepseek-ai/deepseek-harness.git up
+git clone --depth 1 --branch dsh-v0.3.0-rc.2 https://github.com/deepseek-ai/deepseek-harness.git up
 git -C up apply --check patches/linux-x64.patch     # silent = clean
 
 # 2. The patch touches only platform plumbing, never product logic
-grep '^diff --git' patches/linux-x64.patch | wc -l   # 23
+grep '^diff --git' patches/linux-x64.patch | wc -l   # 1
 grep -E '^\+.*(eval|exec\(|child_process|https?://)' patches/linux-x64.patch | wc -l
 
 # 3. The artifact is a real AppImage with the expected runtime
@@ -145,10 +136,8 @@ scripts/verify-appimage.sh dist/*.AppImage
 # → cli: dump-config ok (1287 lines)
 # → boot: window opened without fatal error
 
-# 4. The packaged runtime loads native modules on real Node
-#    (this is what the pipeline's smoke prints on success)
-# → {"node":"24.21.0","platform":"linux","arch":"x64","koffi":true,"sharp":true,
-#    "html":true,"pty":true,"pnpm":true,"grep":true,"glob":true}
+# 4. The packaged smoke checks native modules and Office conversion
+#    inside the assembled app (the pipeline runs it before publishing)
 
 # 5. The agent stack initializes and stops only for credentials
 resources/runtime/cli/bin/dsh --profile headless "hello"
@@ -181,17 +170,14 @@ download the new release.
 ## Known limitations
 
 - **Unofficial and unsigned.** No Apple-style notarization, no DeepSeek signing key.
-- **Chromium sandbox stays on.** Electron uses unprivileged user namespaces, so the AppImage runs
-  sandboxed even without a SUID `chrome-sandbox`. Verify with `Seccomp: 2` in
+- **Chromium sandbox stays on where possible.** Electron uses unprivileged user namespaces, so the
+  AppImage runs sandboxed even without a SUID `chrome-sandbox`; upstream's `AppRun` only disables
+  the sandbox when the `unshare -Ur` probe fails. Verify with `Seccomp: 2` in
   `/proc/<renderer>/status`. On systems where user namespaces are disabled, start it with
   `--no-sandbox` explicitly.
-- **Office now runs natively.** Upstream pins `@deepseek-ai/libreoffice-kit` 0.2.3, which has no Linux
-  prebuilt engine. `scripts/build.sh` upgrades that one dependency to 0.2.4 on Linux when the pinned
-  release lacks it, so DOCX/XLSX/PPTX conversion uses LibreOfficeKit instead of WebAssembly. That is
-  why the AppImage is ~411 MB instead of ~358 MB. `verify-appimage.sh` prints which engine the
-  artifact carries.
-- **Electron-only extensions.** The Host runs on the bundled Node, so plugins that call Electron
-  APIs from the Host process will not work.
+- **Office runs natively.** Upstream `dsh-v0.3.0-rc.2` pins `@deepseek-ai/libreoffice-kit` 0.2.5,
+  which ships the `linux-x64-glibc` prebuilt engine, so DOCX/XLSX/PPTX conversion uses LibreOfficeKit
+  instead of WebAssembly. `verify-appimage.sh` prints which engine the artifact carries.
 - **Login shell probe timeout.** The desktop reads your login-shell environment with a 10 s timeout;
   under heavy machine load that read can time out and the terminal opens with the inherited
   environment instead. It did not reproduce on an idle host (164 ms).
@@ -205,7 +191,7 @@ download the new release.
 | Does it phone home? | It runs DeepSeek's own app, so upstream telemetry settings apply. `DSH_TELEMETRY_MODE=DISABLED` turns it off. |
 | Can I keep using my DeepSeek account? | Yes — the app signs in normally. An API key also works. |
 | Why not just use the web app? | This is the desktop shell: local files, terminal, tray, background tasks. Same UI, real process. |
-| Will my plugins work? | Those that use harness APIs do. Those that call Electron APIs from the Host process do not, because the Host runs on Node here. |
+| Will my plugins work? | Yes: the Host now runs in Electron's Node mode upstream, so Electron APIs from the Host process work too. |
 
 ## License and credits
 
