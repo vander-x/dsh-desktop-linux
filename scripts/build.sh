@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the DeepSeek Harness desktop AppImage for Linux from the upstream release npm "latest" points to.
-# Usage: scripts/build.sh [tag]   (tag like dsh-v0.2.2-rc.5; default resolves npm latest)
+# Usage: scripts/build.sh [tag]   (tag like dsh-v0.3.0-rc.2; default resolves npm latest)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -41,24 +41,9 @@ export DSH_GATE_CONCURRENCY=${DSH_GATE_CONCURRENCY:-2}
 # CI=true keeps lefthook's postinstall from rewriting the user's global core.hooksdir.
 CI=true pnpm install --frozen-lockfile
 
-# Native Office engine: upstream pins kit 0.2.3, the first release with Linux prebuilts is 0.2.4.
-# Only that known version is upgraded, so a newer upstream pin is never downgraded.
-KIT_PIN=$(node -p "require('./packages/document/office-kit/package.json').dependencies['@deepseek-ai/libreoffice-kit']" 2>/dev/null || true)
-if [[ $KIT_PIN == "0.2.3" ]]; then
-  echo "office: kit 0.2.3 has no Linux engine, upgrading to 0.2.4"
-  pnpm --filter @deepseek-ai/dsh-office-kit --filter @deepseek-ai/dsh-web-app add @deepseek-ai/libreoffice-kit@0.2.4
-fi
-
+# Upstream selects its native Office engine and runs the packaged smoke itself.
 pnpm --filter @deepseek-ai/dsh-desktop run package:linux:x64 -- --unsigned
-
-# Guard against silently shipping the WASM fallback when the native engine was requested.
-if [[ ${KIT_PIN:-} == "0.2.3" ]]; then
-  ENGINE="apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/linux-unpacked/resources/app.asar.unpacked/dsh/node_modules/@deepseek-ai/libreoffice-kit-linux-x64-glibc"
-  [[ -d $ENGINE ]] || { echo "office: native engine missing from the package after the 0.2.4 upgrade" >&2; exit 1; }
-fi
 
 rm -f "$ROOT"/dist/*.AppImage
 cp apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage "$ROOT/dist/"
-# The Office upgrade above mutates the workspace manifests; leave the checkout ready for update-patch.sh.
-git checkout -- packages/bundle/web-app/package.json packages/document/office-kit/package.json pnpm-lock.yaml pnpm-workspace.yaml 2>/dev/null || true
 ls -lh "$ROOT/dist"

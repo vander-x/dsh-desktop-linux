@@ -17,7 +17,7 @@ echo "info $(grep -c '^diff --git' "$PATCH") files, $(wc -l < "$PATCH") lines"
 
 # A build that upgrades a dependency must not leak that into the patch: it invalidates on the next tag.
 check "no lockfile hunks" absent '^diff --git a/(pnpm-lock\.yaml|pnpm-workspace\.yaml)'
-check "no dependency bumps" absent '"@deepseek-ai/libreoffice-kit": "0\.2\.4"'
+check "no dependency bumps" absent '^\+.*"@deepseek-ai/[^"]+": "[0-9][^"]*"'
 # Credentials must never reach a repository that publishes releases.
 check "no secrets" absent 'sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|Authorization: [[:alnum:]]'
 # Machine-specific paths make the patch unusable everywhere else.

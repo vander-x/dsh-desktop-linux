@@ -47,7 +47,7 @@ Measured from the shipped binaries with `objdump -T` and `ldd`, not guessed:
 | libstdc++ | `GLIBCXX_3.4.29` (GCC 11+) | `deepseek-harness`, `sharp` and native modules |
 | Desktop stack | GTK3, NSS, ALSA, ATK, Cairo | `ldd deepseek-harness` |
 | Display | X11 or Wayland | Electron |
-| FUSE | 2 (or `--appimage-extract-and-run`) | AppImage runtime |
+| FUSE | `/dev/fuse` (or `--appimage-extract-and-run`) | static AppImage runtime; no `libfuse2` package needed |
 | Architecture | x86_64 | only `linux-x64` is built |
 
 Works on Ubuntu 22.04+, Debian 12+, Fedora 35+, openSUSE Tumbleweed, Arch, Mint 21+.

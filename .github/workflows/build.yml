@@ -74,7 +74,7 @@ jobs:
 
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libarchive-tools xvfb libfuse2
+          sudo apt-get install -y --no-install-recommends xvfb
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -129,7 +129,7 @@ jobs:
             echo "Unofficial Linux AppImage for DeepSeek Harness $version, built from upstream tag \`$upstream\` with [\`patches/linux-x64.patch\`](../blob/master/patches/linux-x64.patch)."
             echo
             echo "- **sha256**: \`$sha\`"
-            echo "- **requires**: x86_64, glibc >= 2.32, GTK3/NSS/ALSA, FUSE 2 (or \`--appimage-extract-and-run\`)"
+            echo "- **requires**: x86_64, glibc >= 2.32, GTK3/NSS/ALSA, \`/dev/fuse\` (or \`--appimage-extract-and-run\`)"
             echo "- **install**: \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/master/install.sh | bash\`"
             echo "- **provenance**: attestation attached to this release asset"
             if [ -n "$body" ]; then
