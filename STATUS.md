@@ -16,6 +16,10 @@ Build do GitHub consertado para o upstream `dsh-v0.3.0-rc.2`:
 - Deep link: app aberto + segunda instância com `dsh://open` → segunda sai `0`, primeira continua viva,
   sem segundo `dsh web:` no log
 - `scripts/check-patch.sh` → todos os checks `ok`
+- Notas de release: `scripts/upstream-notes.sh` mantém só a seção em inglês do changelog
+  upstream e remove o `@` das menções (evita notificar/creditar autores como contribuidores);
+  `scripts/test-upstream-notes.sh` roda no preflight. Release `v0.3.0-rc.2` regravado com as
+  notas limpas (`0` menções `@`, `0` linhas em chinês).
 
 ## Próximo passo
 
