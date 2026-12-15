@@ -5,11 +5,11 @@
 [![platform](https://img.shields.io/badge/platform-linux%20x86__64-blue)](https://github.com/vander-x/dsh-desktop-linux#requirements)
 [![license](https://img.shields.io/badge/app%20code-MIT-green)](https://github.com/deepseek-ai/deepseek-harness)
 
-An **unofficial Linux build** of [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness) — DeepSeek's open-source agent harness — packaged as a single AppImage.
+Unofficial **Linux distribution** of [DeepSeek Harness Desktop](https://github.com/deepseek-ai/deepseek-harness): upstream code packaged as a single AppImage and published here because DeepSeek only ships installers for macOS and Windows.
 
-DeepSeek ships desktop installers for macOS and Windows only. Since `dsh-v0.3.0-rc.2` the upstream repository carries the Linux platform support itself: an `electron-builder` `linux: AppImage` target, the sharp/Electron workaround, and native LibreOfficeKit prebuilts. This repository carries the two desktop-integration fixes Linux still lacks and a CI job that rebuilds the AppImage from every new upstream release.
+Since `dsh-v0.3.0-rc.2`, the upstream repository carries its own Linux support — `electron-builder` `linux: AppImage` target, sharp/Electron isolation, native LibreOfficeKit prebuilts, packaging scripts and smoke checks. This repository no longer ports anything; it builds upstream releases, adds two small desktop-integration fixes, verifies the result and publishes it.
 
-- **Upstream code, no product changes** — one file patched, explained below.
+- **Upstream code, tiny patch** — one file patched (tray icon + `dsh://` deep links), explained below.
 - **Reproducible** — pinned upstream tag, patch applied on a clean checkout, build in public CI.
 - **Auditable** — every claim in this README has the command that proves it.
 - **Verified before publishing** — no release is produced from a developer machine; CI runs the packaged smoke and the AppImage check first.
@@ -53,7 +53,7 @@ Measured from the shipped binaries with `objdump -T` and `ldd`, not guessed:
 Works on Ubuntu 22.04+, Debian 12+, Fedora 35+, openSUSE Tumbleweed, Arch, Mint 21+.
 Does not work on glibc < 2.32 (Debian 11, Ubuntu 20.04), headless servers, or ARM.
 
-## How the build works
+## How the distribution works
 
 ```
         ┌──────────────────────────────┐
@@ -72,12 +72,12 @@ Does not work on glibc < 2.32 (Debian 11, Ubuntu 20.04), headless servers, or AR
                        ▼
         ┌──────────────────────────────┐
         │ pnpm install --frozen-lockfile│
-        │ pnpm package:linux:x64        │  build → prepare runtime → package
+        │ pnpm package:linux:x64        │  upstream build → runtime → AppImage
         └──────────────┬───────────────┘
                        ▼
         ┌──────────────────────────────┐
-        │ packaged smoke (runs the     │  node, sharp, pty, pnpm, Office,
-        │ real Host in Electron)       │  CLI plugin install/remove
+        │ packaged smoke               │  node, sharp, pty, pnpm, Office,
+        │ (upstream, runs in Electron) │  CLI plugin install/remove
         └──────────────┬───────────────┘
                        ▼
         ┌──────────────────────────────┐
@@ -99,16 +99,21 @@ scripts/verify-appimage.sh dist/*.AppImage
 
 ```
 .
-├── .github/workflows/build.yml   daily check + manual dispatch, builds and publishes the release
-├── patches/linux-x64.patch       one-file patch against the upstream tag (tray + deep links)
-├── scripts/build.sh              clone → patch → install → package → dist/
-├── scripts/verify-appimage.sh    headless verification of a produced AppImage
-├── install.sh                    downloads the latest release, installs launcher + desktop entry
+├── .github/workflows/build.yml    daily check + manual dispatch, builds and publishes the release
+├── patches/linux-x64.patch        one-file desktop-integration patch (tray + deep links)
+├── scripts/build.sh               clone upstream → patch → install → package → dist/
+├── scripts/verify-appimage.sh     extract, dump config and boot a produced AppImage
+├── scripts/check-patch.sh         static guards on the patch (lockfile, secrets, paths)
+├── scripts/update-patch.sh        regenerate the patch from the working checkout
+├── scripts/upstream-notes.sh      English-only release notes without @mentions
+├── scripts/test-upstream-notes.sh preflight test for the notes scrubber
+├── install.sh                     downloads the latest release, verifies sha256, installs launcher
+├── STATUS.md                      current state and known pending items
 └── README.md
 ```
 
-Nothing else is tracked. The upstream checkout with its build dependencies lives in `.build/`
-(several GB after a build); the 411 MB AppImage lives in `dist/`. Both are git-ignored.
+The upstream checkout with its build dependencies lives in `.build/` (several GB after a build); the
+411 MB AppImage lives in `dist/`. Both are git-ignored.
 
 ## What the patch changes
 
@@ -118,7 +123,9 @@ Upstream builds the AppImage itself; the patch only adds what a Linux desktop se
 | --- | --- | --- |
 | `apps/desktop/src/main.ts` | show the tray icon on Linux using the shipped PNG; route `dsh://` URLs from a second launch | upstream only creates the tray on Windows and only reads protocol URLs from macOS `open-url`; Linux passes them as argv to `second-instance` |
 
-Full diff: `patches/linux-x64.patch` (+15 −3 in one file; the rest is diff context). Everything else the earlier port needed — `linux-x64` target, `deepseek-harness` executable name, native Office engine, sharp/Electron isolation — is upstream since `dsh-v0.3.0-rc.2`.
+Full diff: `patches/linux-x64.patch` (+15 −3 in one file; the rest is diff context). Everything else the
+earlier port needed — `linux-x64` target, `deepseek-harness` executable name, native Office engine,
+sharp/Electron isolation — is upstream since `dsh-v0.3.0-rc.2`.
 
 ## Audit it yourself
 
@@ -127,35 +134,31 @@ Full diff: `patches/linux-x64.patch` (+15 −3 in one file; the rest is diff con
 git clone --depth 1 --branch dsh-v0.3.0-rc.2 https://github.com/deepseek-ai/deepseek-harness.git up
 git -C up apply --check patches/linux-x64.patch     # silent = clean
 
-# 2. The patch touches only platform plumbing, never product logic
+# 2. The patch touches only desktop plumbing, never product logic
 grep '^diff --git' patches/linux-x64.patch | wc -l   # 1
 grep -E '^\+.*(eval|exec\(|child_process|https?://)' patches/linux-x64.patch | wc -l
 
 # 3. The artifact is a real AppImage with the expected runtime
 scripts/verify-appimage.sh dist/*.AppImage
-# → cli: dump-config ok (1287 lines)
-# → boot: window opened without fatal error
+# → cli: dump-config ok (1419 lines)
+# → office: native LibreOfficeKit (linux-x64-glibc)
+# → boot: window opened and Host is serving
 
-# 4. The packaged smoke checks native modules and Office conversion
-#    inside the assembled app (the pipeline runs it before publishing)
-
-# 5. The agent stack initializes and stops only for credentials
-resources/runtime/cli/bin/dsh --profile headless "hello"
-# → dsh: MISSING_CREDENTIAL: llm-deepseek: no API key for provider route "deepseek-official"
-
-# 6. The published asset matches the hash the installer checks, and CI can prove it built it
+# 4. The published asset matches the hash the installer checks, and CI can prove it built it
 gh release view --repo vander-x/dsh-desktop-linux --json assets \
   --jq '.assets[] | "\(.digest) \(.name)"'
 gh attestation verify deepseek-harness-*-x86_64-unsigned.AppImage \
   --repo vander-x/dsh-desktop-linux
 ```
 
-The CI log of any release contains the same smoke output plus the Office round trip
-(DOCX/XLSX/PPTX → PDF), because the packaging pipeline runs them before publishing.
+The CI log of any release contains the upstream packaged smoke output, including native modules and
+the Office round trip (DOCX/XLSX/PPTX → PDF), because the packaging pipeline runs them before publishing.
+Release notes copy only the English half of the upstream changelog and strip `@` from mentions, so
+upstream authors are not credited as contributors or notified from this repository.
 
 ## Updating
 
-The repository updates itself:
+The repository tracks upstream releases by itself:
 
 - `schedule: 0 6 * * *` (03:00 in UTC−3) reads `npm view @deepseek-ai/dsh@latest`, and if that version
   has no release yet, rebuilds and publishes `v<version>`.
@@ -164,20 +167,21 @@ The repository updates itself:
 - Manual rebuild: `gh workflow run build.yml -R vander-x/dsh-desktop-linux`; add `-f force=true` to
   rebuild and republish a version that already has a release (the notes carry the new sha256).
 
-Your installed copy does not auto-update (there is no upstream Linux feed). Re-run `install.sh`, or
+Your installed copy does not auto-update (there is no public Linux feed). Re-run `install.sh`, or
 download the new release.
 
 ## Known limitations
 
-- **Unofficial and unsigned.** No Apple-style notarization, no DeepSeek signing key.
+- **Unofficial and unsigned.** No Apple-style notarization, no DeepSeek signing key. If DeepSeek
+  publishes an official Linux build, use theirs instead.
 - **Chromium sandbox stays on where possible.** Electron uses unprivileged user namespaces, so the
   AppImage runs sandboxed even without a SUID `chrome-sandbox`; upstream's `AppRun` only disables
   the sandbox when the `unshare -Ur` probe fails. Verify with `Seccomp: 2` in
   `/proc/<renderer>/status`. On systems where user namespaces are disabled, start it with
   `--no-sandbox` explicitly.
-- **Office runs natively.** Upstream `dsh-v0.3.0-rc.2` pins `@deepseek-ai/libreoffice-kit` 0.2.5,
-  which ships the `linux-x64-glibc` prebuilt engine, so DOCX/XLSX/PPTX conversion uses LibreOfficeKit
-  instead of WebAssembly. `verify-appimage.sh` prints which engine the artifact carries.
+- **Office runs natively.** Upstream pins `@deepseek-ai/libreoffice-kit` 0.2.5, which ships the
+  `linux-x64-glibc` prebuilt engine, so DOCX/XLSX/PPTX conversion uses LibreOfficeKit instead of
+  WebAssembly. `verify-appimage.sh` prints which engine the artifact carries.
 - **Login shell probe timeout.** The desktop reads your login-shell environment with a 10 s timeout;
   under heavy machine load that read can time out and the terminal opens with the inherited
   environment instead. It did not reproduce on an idle host (164 ms).
@@ -186,16 +190,16 @@ download the new release.
 
 | Question | Answer |
 | --- | --- |
-| Is this official? | No. It is a community build; the application code is DeepSeek's, MIT licensed. |
+| Is this official? | No. It is a community distribution of DeepSeek's MIT-licensed app. |
 | Where do the binaries come from? | GitHub Actions builds them from the upstream tag named in each release. Workflow, patch and scripts are all here. |
 | Does it phone home? | It runs DeepSeek's own app, so upstream telemetry settings apply. `DSH_TELEMETRY_MODE=DISABLED` turns it off. |
 | Can I keep using my DeepSeek account? | Yes — the app signs in normally. An API key also works. |
 | Why not just use the web app? | This is the desktop shell: local files, terminal, tray, background tasks. Same UI, real process. |
-| Will my plugins work? | Yes: the Host now runs in Electron's Node mode upstream, so Electron APIs from the Host process work too. |
+| Will my plugins work? | Yes: the Host runs in Electron's Node mode upstream, so Electron APIs from the Host process work too. |
 
 ## License and credits
 
 All application code belongs to DeepSeek AI and is MIT licensed
 ([deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)). This repository
-contains only the platform patch, the build/verify scripts and the packaging workflow. If DeepSeek
-ever publishes a Linux build, use theirs instead.
+contains only the packaging workflow, build/verify/install scripts, and the one-file
+desktop-integration patch.
