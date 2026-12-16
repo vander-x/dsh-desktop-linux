@@ -20,7 +20,7 @@ en=$("$ROOT/scripts/upstream-notes.sh" "$work/bilingual.md")
 [[ $en == *'### English'* && $en == *'Fix thing. by alice, bob'* ]]
 [[ $en != *'@'* && $en != *'新增'* ]]
 
-fallback=$(cat "$work/fallback.md" | "$ROOT/scripts/upstream-notes.sh" -)
+fallback=$("$ROOT/scripts/upstream-notes.sh" - < "$work/fallback.md")
 [[ $fallback == *'English line'* ]]
 [[ $fallback != *'修复'* ]]
 
