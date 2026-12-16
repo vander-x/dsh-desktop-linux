@@ -23,7 +23,7 @@ Build do GitHub consertado para o upstream `dsh-v0.3.0-rc.2`:
 
 ## Próximo passo
 
-- Aguardar o run `49877635759` (build do upstream `dsh-v0.3.0-rc.3`); preflight verde após corrigir o `SC2002` em `scripts/test-upstream-notes.sh` (commit `005d02a`).
+- Nenhum bloqueio: run `49877635759` verde (preflight, version, build e release) para `dsh-v0.3.0-rc.3`; corrigido `SC2002` em `scripts/test-upstream-notes.sh` (commit `005d02a`).
 - Opcional: `desktopName`/`syncDesktopName` para o aviso de WM_CLASS do electron-builder (não bloqueia).
 
 ## Pendências conhecidas
