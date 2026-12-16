@@ -23,7 +23,7 @@ Build do GitHub consertado para o upstream `dsh-v0.3.0-rc.2`:
 
 ## Próximo passo
 
-- Empurrar o commit e rodar `gh workflow run build.yml`; confirmar o job verde no GitHub.
+- Aguardar o run `49877635759` (build do upstream `dsh-v0.3.0-rc.3`); preflight verde após corrigir o `SC2002` em `scripts/test-upstream-notes.sh` (commit `005d02a`).
 - Opcional: `desktopName`/`syncDesktopName` para o aviso de WM_CLASS do electron-builder (não bloqueia).
 
 ## Pendências conhecidas
